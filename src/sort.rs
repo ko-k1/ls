@@ -7,6 +7,7 @@ use rayon::prelude::*;
 use crate::args::{Options, SortKey};
 use crate::collate::{self, KeyMode};
 use crate::entry::{Entry, Kind};
+use crate::parallel::worthwhile;
 
 const PARALLEL_SORT_THRESHOLD: usize = 8 * 1024;
 
@@ -124,7 +125,7 @@ fn strxfrm_pays_off(entries: &[&Entry<'_>]) -> bool {
 }
 
 fn sort_slice<T: Send>(items: &mut [T], compare: impl Fn(&T, &T) -> Ordering + Sync) {
-    if items.len() >= PARALLEL_SORT_THRESHOLD {
+    if worthwhile(items.len(), PARALLEL_SORT_THRESHOLD) {
         items.par_sort_unstable_by(compare);
     } else {
         items.sort_unstable_by(compare);
@@ -181,7 +182,7 @@ fn sort_keyed(entries: &mut [&Entry<'_>], mode: KeyMode) {
         None if strxfrm => name(a).as_bytes().cmp(name(b).as_bytes()),
         None => mode.tie_break(name(a), name(b)),
     };
-    if records.len() >= PARALLEL_SORT_THRESHOLD {
+    if worthwhile(records.len(), PARALLEL_SORT_THRESHOLD) {
         // rayon's parallel quicksort partitions the whole slice on one
         // thread before splitting; the merge sort sorts chunks and merges
         // them in parallel from the start. Records are small, so its scratch
@@ -235,7 +236,7 @@ fn build_keys(entries: &[&Entry<'_>], mode: KeyMode) -> (Vec<u8>, Vec<Keyed>) {
         (keys, records)
     };
 
-    if entries.len() < PARALLEL_SORT_THRESHOLD {
+    if !worthwhile(entries.len(), PARALLEL_SORT_THRESHOLD) {
         return build(0, entries);
     }
 
@@ -270,7 +271,7 @@ fn build_keys(entries: &[&Entry<'_>], mode: KeyMode) -> (Vec<u8>, Vec<Keyed>) {
 fn restore_collation_order<'e>(records: &mut [Keyed], name: impl Fn(&Keyed) -> &'e OsStr + Sync) {
     let in_order =
         |pair: &[Keyed]| collate::collate(name(&pair[0]), name(&pair[1])) != Ordering::Greater;
-    let sorted = if records.len() >= PARALLEL_SORT_THRESHOLD {
+    let sorted = if worthwhile(records.len(), PARALLEL_SORT_THRESHOLD) {
         records.par_windows(2).all(in_order)
     } else {
         records.windows(2).all(in_order)
@@ -294,7 +295,7 @@ fn sort_by_primary_then_names<K: Ord + Send>(
 ) {
     // Equal primary keys are re-sorted by name below, so this sort does not
     // need to preserve readdir order.
-    if entries.len() >= PARALLEL_SORT_THRESHOLD {
+    if worthwhile(entries.len(), PARALLEL_SORT_THRESHOLD) {
         entries.par_sort_unstable_by_key(|entry| Reverse(key(entry)));
     } else {
         entries.sort_unstable_by_key(|entry| Reverse(key(entry)));

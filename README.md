@@ -57,6 +57,9 @@ Run `ls --help` for the full option list.
 - Timestamps are displayed in UTC.
 - Color is enabled automatically only when stdout is a terminal. Setting
   `NO_COLOR` disables it, and `--color=always` forces it.
+- At most four threads load, sort and render a large directory, and two list
+  directories ahead for `-R`; more were slower in benchmarks. Set
+  `RAYON_NUM_THREADS` to change the first limit.
 - Column layout uses the terminal width from `ioctl(TIOCGWINSZ)`, or
   `COLUMNS` when set.
 

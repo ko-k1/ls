@@ -731,6 +731,39 @@ fn recursive_listing_stops_when_output_closes() {
     }
 }
 
+/// Metadata is loaded in parallel from a few hundred entries up; every row
+/// must still carry its own file's metadata, whatever the thread count.
+#[test]
+fn metadata_loaded_in_parallel_stays_with_its_entry() {
+    let dir = TestDir::new("parallel-stat");
+    let count = 600;
+    for i in 0..count {
+        fs::write(dir.path().join(format!("f{i:03}")), vec![b'x'; i]).unwrap();
+    }
+
+    for threads in [None, Some("1"), Some("8")] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ls"));
+        command.arg("-l").current_dir(dir.path());
+        match threads {
+            Some(threads) => command.env("RAYON_NUM_THREADS", threads),
+            None => command.env_remove("RAYON_NUM_THREADS"),
+        };
+        let text = stdout(&command.output().expect("failed to run ls"));
+        let rows: Vec<(usize, &str)> = text
+            .lines()
+            .skip(1)
+            .map(|line| {
+                let fields: Vec<&str> = line.split_whitespace().collect();
+                (fields[4].parse().unwrap(), fields[fields.len() - 1])
+            })
+            .collect();
+        assert_eq!(rows.len(), count, "threads: {threads:?}");
+        for (i, (size, name)) in rows.into_iter().enumerate() {
+            assert_eq!((size, name), (i, format!("f{i:03}").as_str()));
+        }
+    }
+}
+
 /// Large long listings render in parallel chunks; columns must still be
 /// sized over the whole listing, not per chunk.
 #[test]
