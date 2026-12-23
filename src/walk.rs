@@ -26,6 +26,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 
 use crate::lister::{list_dir, DirListing, Settings};
+use crate::parallel::walk_workers;
 
 /// Listings each worker may hold ahead of the main thread.
 const AHEAD_PER_WORKER: usize = 8;
@@ -37,7 +38,7 @@ pub fn walk(
     roots: Vec<PathBuf>,
     mut emit: impl FnMut(&Path, DirListing) -> bool,
 ) {
-    let max_workers = thread::available_parallelism().map_or(1, |count| count.get());
+    let max_workers = walk_workers();
     let walk = Walk {
         settings,
         queue: Mutex::new(Queue::default()),

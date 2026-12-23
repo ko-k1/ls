@@ -11,6 +11,7 @@ mod format;
 mod ids;
 mod layout;
 mod lister;
+mod parallel;
 mod permissions;
 mod quoting;
 mod render;

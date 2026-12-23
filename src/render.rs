@@ -12,6 +12,7 @@ use crate::format::{
 };
 use crate::ids::{group_map, user_map};
 use crate::layout::{display_width, layout_columns};
+use crate::parallel::worthwhile;
 use crate::permissions::push_permissions;
 use crate::quoting::{is_plain_ascii, needs_terminal_quoting, quote_name};
 use crate::sizes::{format_blocks, push_format_blocks, push_human_size};
@@ -114,7 +115,7 @@ impl<'a> Renderer<'a> {
         let quoted = |entry: &&Entry<'_>| needs_terminal_quoting(entry.name.as_bytes());
         self.tty
             && (self.opts.long || !self.opts.one_per_line)
-            && if measured.len() < PARALLEL_RENDER {
+            && if !worthwhile(measured.len(), PARALLEL_RENDER) {
                 measured.iter().any(quoted)
             } else {
                 measured.par_iter().any(quoted)
@@ -343,7 +344,7 @@ impl<'a> Renderer<'a> {
             }
             (text, ends, widths)
         };
-        let (text, ends, widths) = if entries.len() < PARALLEL_RENDER {
+        let (text, ends, widths) = if !worthwhile(entries.len(), PARALLEL_RENDER) {
             render(entries)
         } else {
             let parts: Vec<_> = entries.par_chunks(RENDER_CHUNK).map(render).collect();
@@ -387,7 +388,7 @@ impl<'a> Renderer<'a> {
     fn print_long(&mut self, entries: &[&Entry<'_>], measured: &[&Entry<'_>], quote_pad: bool) {
         // Column widths depend on every entry. Large listings measure chunks
         // in parallel and merge them; nothing in this pass formats dates.
-        let widths = if measured.len() < PARALLEL_RENDER {
+        let widths = if !worthwhile(measured.len(), PARALLEL_RENDER) {
             self.measure_long(measured)
         } else {
             measured
@@ -397,7 +398,7 @@ impl<'a> Renderer<'a> {
         };
 
         let now = Timestamp::now();
-        if entries.len() < PARALLEL_RENDER {
+        if !worthwhile(entries.len(), PARALLEL_RENDER) {
             let mut out = std::mem::take(self.out);
             self.render_long(entries, &widths, now, None, quote_pad, &mut out);
             *self.out = out;

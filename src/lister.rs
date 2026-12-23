@@ -10,12 +10,19 @@ use rayon::prelude::*;
 use crate::args::{ColorWhen, IgnoreMode, IndicatorStyle, Options};
 use crate::dir::{DirReader, RawEntry};
 use crate::entry::{build_entry, kind_of, may_stat, Entry, EntryMeta, EntryType};
+use crate::parallel::worthwhile;
 use crate::quoting::{quote_for_message, quote_name};
 use crate::render::Renderer;
 use crate::sort::sort_entries;
 use crate::walk::walk;
 
-const PARALLEL_STAT_THRESHOLD: usize = 4 * 1024;
+/// Directories with at least this many entries are stat'ed in parallel.
+///
+/// Break-even depends on what a stat costs. Under PRoot, where system calls
+/// are slow, threads already win at 64 entries and by 1.3x at 256. The margin
+/// is for native kernels, where a stat is much cheaper; it has not been
+/// measured there.
+const PARALLEL_STAT_THRESHOLD: usize = 256;
 
 /// Read-only settings for listing directories, shared with worker threads.
 pub struct Settings {
@@ -290,7 +297,7 @@ pub fn list_dir(settings: &Settings, path: &Path, serious: bool) -> DirListing {
     let build =
         |raw: &RawEntry| build_entry(path, dir_fd, raw.name(&names), raw.file_type, opts, color);
     let loaded: Vec<Result<Entry, (PathBuf, io::Error)>> =
-        if raw_entries.len() >= PARALLEL_STAT_THRESHOLD && may_stat(opts, color) {
+        if may_stat(opts, color) && worthwhile(raw_entries.len(), PARALLEL_STAT_THRESHOLD) {
             raw_entries.par_iter().map(build).collect()
         } else {
             raw_entries.iter().map(build).collect()
